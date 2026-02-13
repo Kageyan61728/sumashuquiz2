@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smash Quiz</title>
+
+<style>
+body{
+    margin:0;
+    font-family:Impact, Arial Black, sans-serif;
+    background:radial-gradient(circle,#222,#000);
+    color:white;
+    text-align:center;
+}
+
+#hud{
+    position:fixed;
+    top:0;
+    width:100%;
+    background:black;
+    padding:10px;
+    font-size:18px;
+    z-index:1000;
+}
+
+.screen{display:none;padding-top:100px;}
+.active{display:block;}
+
+button{
+    display:block;
+    width:80%;
+    max-width:400px;
+    margin:10px auto;
+    padding:12px;
+    font-size:16px;
+    border:none;
+    border-radius:10px;
+    cursor:pointer;
+    background:linear-gradient(45deg,red,orange);
+    color:white;
+    transition:0.2s;
+}
+
+button:hover{
+    transform:scale(1.05);
+}
+
+button.correct{
+    background:limegreen;
+    box-shadow:0 0 15px lime;
+}
+
+button.wrong{
+    background:red;
+    box-shadow:0 0 15px red;
+}
+
+button.disabled{
+    background:#444;
+}
+
+.question{
+    background:#111;
+    margin:20px auto;
+    padding:20px;
+    width:90%;
+    max-width:500px;
+    border-radius:15px;
+}
+
+.correctAnswer{
+    color:yellow;
+    margin-top:10px;
+}
+
+#countdown{
+    position: fixed;           /* 画面基準にする */
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);  /* 完全中央 */
+    font-size: 120px;
+    font-weight: bold;
+    z-index: 9999;
+    pointer-events: none;      /* クリック無効 */
+}
+
+#effect{
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 150px;
+    font-weight: 900;
+    letter-spacing: 5px;
+    z-index: 9998;
+    pointer-events: none;
+    text-shadow: 0 0 20px white, 0 0 40px white;
+}
+
+.flash{
+    animation:flash 1s ease;
+}
+
+@keyframes flash{
+    0%{opacity:0; transform:translateX(-50%) scale(0.5);}
+    40%{opacity:1; transform:translateX(-50%) scale(1.3);}
+    100%{opacity:0;}
+}
+
+
+@media (max-width:480px){
+
+h1{
+font-size:28px !important;
+}
+
+#effect{
+font-size:40px;
+}
+
+button{
+font-size:14px;
+padding:10px;
+}
+
+.question{
+padding:15px;
+}
+
+}
+
+.resultScreen h1{
+    font-size:60px;
+}
+
+
+</style>
+</head>
+
+<body>
+
+<div id="hud">
+ストック数: <span id="stock">3</span>　
+撃墜数: <span id="score">0</span>
+</div>
+
+<div id="effect"></div>
+
+
+<div id="title" class="screen active">
+
+<h1 style="font-size:40px; line-height:1.2;">
+大乱闘スマッシュブラザーズ<br>
+<span style="font-size:60px; letter-spacing:3px;">
+SPECIAL
+</span>
+</h1>
+
+<button onclick="startGame()">ゲームスタート</button>
+<button onclick="showRanking()">ランキングを見る</button>
+
+<!-- 👑 本命合言葉 -->
+<input id="rankingSecretInput"
+       placeholder="合言葉..."
+       style="
+       margin-top:15px;
+       width:60%;
+       max-width:260px;
+       padding:8px;
+       font-size:14px;
+       background:white;
+       color:black;
+       border:1px solid #ccc;
+       border-radius:6px;
+       opacity:0.6;
+       ">
+
+<!-- 🛠 デバッグ用（右下） -->
+<input id="debugSecretInput"
+       style="
+       position:fixed;
+       bottom:10px;
+       right:10px;
+       width:140px;
+       height:28px;
+       font-size:12px;
+       opacity:0.4;
+       background:black;
+       color:white;
+       border:1px solid #555;
+       border-radius:5px;
+       z-index:9999;
+       ">
+
+</div>
+
+<div id="game" class="screen">
+<div id="quiz"></div>
+</div>
+
+<div id="rankingScreen" class="screen resultScreen"></div>
+
+<div id="result" class="screen resultScreen"></div>
+
+<script>
+let stock=3;
+let score=0;
+let current=0;
+let missFlag=false;   // ← ミスしたか判定
+let solvedCount=0;    // ← 解いた問題数
+let questionOrder = [];
+let answering = false;  // ← 追加（回答ロック）
+let nextTimeout = null;
+let countdownInterval = null;
+
+
+const questions = [
+  
+
+
+{
+question: "獲得すると最後の切り札が発動できる対戦が盛り上がっているタイミングで出てくるアイテム名は？",
+type: "input",
+answers: ["スマッシュボール","スマボ"]
+},
+
+{
+question: "マリオの7Pカラーは何マリオの姿になってる？",
+choices: [
+"ビルダーマリオ",
+"ウエディングマリオ",
+"スーパーマリオ",
+"紫マリオ"
+],
+answer: 0
+},
+
+{
+question: "ペルソナ召喚前のジョーカーの下必殺技(下B)の名前は？",
+type: "input",
+answers: ["反逆ガード"]
+},
+
+{
+question: "相手の攻撃をタイミングよくガードするとファイターが光り、反撃のチャンスが生まれるガード方法は何という？",
+type: "input",
+answers: ["ジャストガード"]
+},
+
+{
+question: "対戦中にガードボタン+スティック↓で出せるキャラクターの回避方法を何回避という？",
+type: "input",
+answers: ["その場回避","その場","ソノバ","ソノバカイヒ"]
+},
+
+{
+question: "対戦中キャラクターが行う崖掴まりからステージに復帰するための上がり方は、その場上がり、回避上がり、攻撃上がりとあと1つは？",
+type: "input",
+answers: ["ジャンプ上がり","ジャンプ","ジャンプアガリ"]
+},
+
+{
+question: "ソラが使うことのできる必殺技(NB)はファイガ、サンダガ、あと1つは？",
+type: "input",
+answers: ["ブリザガ"]
+},
+
+{
+question: "勇者の下必殺技(下B)で発動すると飛び道具を全て反射することのできる魔法名は何？",
+type: "input",
+answers: ["マホカンタ"]
+},
+
+{
+question: "スマブラSPで一番重量があるファイターは誰？",
+type: "input",
+answers: ["クッパ"]
+},
+
+{
+question: "スマブラSPで一番軽量なファイターは誰？",
+type: "input",
+answers: ["ピチュー"]
+},
+
+{
+question: "メトロイドシリーズのキャラクターはサムス、ダークサムス、ゼロスーツサムスとあとは誰？",
+type: "input",
+answers: ["リドリー"]
+},
+
+{
+question: "ファイターでキャプテン・ファルコンと似たようなワザを所持しているファイターは誰？",
+type: "input",
+answers: ["ガノンドロフ"]
+},
+
+{
+question: "ピクミン&オリマーがつれて歩くことができるピクミンの総数は何匹？",
+choices: [
+"3匹",
+"4匹",
+"5匹",
+"6匹"
+],
+answer: 0
+},
+
+{
+question: "MIIファイターは剣術MII、体術MII、あと1種類は？",
+type: "input",
+answers: ["射撃MII","射撃","シャゲキ","シャゲキミイ","シャゲキmii","シャゲキミィ"]
+},
+
+{
+question: "撃、斬、盾、翔、疾のモナドを使用することのできるキャラクターは誰？",
+type: "input",
+answers: ["シュルク"]
+},
+
+{
+question: "リトルマックがダメージを受けたり、ピンチになると発動する能力は？",
+choices: [
+"Magic",
+"Limit",
+"KO",
+"GO"
+],
+answer: 2
+},
+
+{
+question: "2人で1つになり戦い、ブレイズエンドやフォトンエッジなど幅広く戦うことのできるファイターはホムラと誰？",
+type: "input",
+answers: ["ヒカリ"]
+},
+
+{
+question: "クラウドのリミットゲージが貯まるとクラウドは全身が何色に光る？",
+type: "input",
+answers: ["青色","アオ","青","アオイロ"]
+},
+
+{
+question: "ダックハントの下必殺技(下B)で出てくるワイルドガンマンは合計で何種類？",
+choices: [
+"3種類",
+"5種類",
+"7種類",
+"8種類"
+],
+answer: 1
+},
+
+{
+question: "クラウドと同じFFシリーズから参戦したストーカーの異名を持つファイターは誰？",
+type: "input",
+answers: ["セフィロス"]
+},
+
+{
+question: "飛び道具を主体に戦う、悪魔城ドラキュラから参戦したファイターはシモンと誰？",
+type: "input",
+answers: ["リヒター"]
+},
+
+{
+question: "インクリングの5Pのファイターカラーは何色？",
+choices: [
+"黄色",
+"青色",
+"水色",
+"ピンク色"
+],
+answer: 0
+},
+
+{
+question: "ファイターの中でも一番ワザの種類が多いファイターは誰？",
+type: "input",
+answers: ["カズヤ","カズヤミシマ","ミシマカズヤ"]
+},
+
+{
+question: "パックマンの上必殺技(上B)は何を使って復帰をしている？",
+type: "input",
+answers: ["トランポリン"]
+},
+
+{
+question: "バンジョー&カズーイの横必殺技(横B)の使用回数は1ストック中に何回まで？",
+choices: [
+"3回",
+"4回",
+"5回",
+"6回"
+],
+answer: 2
+},
+
+{
+question: "ミェンミェンが使うことのできるアームは何種類？",
+choices: [
+"1種類",
+"2種類",
+"3種類"
+],
+answer: 2
+},
+
+{
+question: "テリーは100%になるとなんのマークが現れる？",
+choices: [
+"GO",
+"KO",
+"Limit",
+"片翼"
+],
+answer: 0
+},
+
+{
+question: "腹式呼吸やフラフープを使用できる運動をコンセプトとしたファイターは誰？",
+type: "input",
+answers: ["ウィーフィットトレーナー","WII FIT トレーナー","Wii Fit トレーナー","WIIFITトレーナー","WII FITトレーナー","WiiFitトレーナー","Wii Fitトレーナー"]
+},
+
+{
+question: "ファイターの中で一番最速なファイターは誰？",
+type: "input",
+answers: ["ソニック"]
+},
+
+{
+question: "Mr.ゲーム&ウォッチの当てると相手を1撃で撃墜、またはガードが割れるといった能力を持つ数字は？",
+choices: [
+"1",
+"2",
+"3",
+"4",
+"5",
+"6",
+"7",
+"8",
+"9"
+],
+answer: 8
+},
+
+{
+question: "マルスはルキナと違い剣のどこが強い？",
+type: "input",
+answers: ["先端","センタン"]
+},
+
+{
+question: "ベレト&ベレスが使うことのできる武器は、剣、斧、弓、あと1つは？",
+type: "input",
+answers: ["槍","ヤリ"]
+},
+
+{
+question: "ルフレの最後の切り札に登場し、一緒に戦ってくれるファイターは？",
+type: "input",
+answers: ["クロム"]
+},
+
+{
+question: "ファイターがワザを受け、地面に倒れる瞬間や壁にぶつかる瞬間にガードボタンをタイミングよく押すと、体勢をすぐに立て直せるアクションは何という？",
+type: "input",
+answers: ["受け身","ウケミ"]
+},
+
+{
+question: "ピット及びブラックピットの上必殺技(上B)の名前は？",
+type: "input",
+answers: ["飛翔の軌跡","ヒショウノキセキ"]
+},
+
+{
+question: "ファイターの中で一番脚が遅いのは誰？",
+type: "input",
+answers: ["ガオガエン"]
+},
+
+{
+question: "ルカリオはダメージが溜まるとワザの威力が上昇するが、何が込められている？",
+type: "input",
+answers: ["波動","ハドウ"]
+},
+
+{
+question: "初代から参戦しており、踏ん張りジャンプや、タマゴを投げつけて戦うファイターは誰？",
+type: "input",
+answers: ["ヨッシー"]
+},
+
+{
+question: "ファイターの中で一番ジャンプが高いのは誰？",
+type: "input",
+answers: ["ファルコ"]
+},
+
+{
+question: "ロイは対戦中剣で攻撃した際に出てくる、剣に纏っているものは何？",
+type: "input",
+answers: ["炎","ホノオ"]
+},
+
+{
+question: "しまう、取り出すといったどうぶつの森シリーズから参戦したファイターは村人と誰？",
+type: "input",
+answers: ["シズエ"]
+},
+
+{
+question: "ファイターで唯一銃火器を使用し、アピールでダンボールに隠れることのできるファイターは誰？",
+type: "input",
+answers: ["スネーク"]
+},
+
+{
+question: "ファイター名はシークとして参戦しているが中身のファイターは本当は誰？",
+type: "input",
+answers: ["ゼルダ"]
+},
+
+{
+question: "スマブラSPに参戦しているリンクは、リンク、トゥーンリンク、あとは誰？",
+type: "input",
+answers: ["子どもリンク","コドモリンク"]
+},
+
+{
+question: "相手を吸い込み、通常必殺技(NB)をコピーすることのできるファイターは誰？",
+type: "input",
+answers: ["カービィ"]
+},
+
+{
+question: "カービィシリーズの「環境破壊は気持ちぃゾイ」というセリフで有名はファイターは誰？",
+type: "input",
+answers: ["デデデ大王","デデデ"]
+},
+
+{
+question: "マリオの最後の切り札の名前は？",
+type: "input",
+answers: ["マリオファイナル"]
+},
+
+{
+question: "当たると激しく音が鳴り、相手をステージ下に落とす撃墜方法を何という？",
+type: "input",
+answers: ["メテオ","メテオ撃墜","メテオスマッシュ"]
+},
+
+{
+question: "画面外にいるファイターが少しずつダメージを受けてしまうこのダメージを何という？",
+type: "input",
+answers: ["ルーペ","ルーペダメージ"]
+},
+
+{
+question: "ワザ同士がぶつかると打ち消し合うことを何という？",
+type: "input",
+answers: ["相殺","ソウサイ"]
+},
+
+{
+question: "同じワザばかり使うと、そのワザの攻撃力が弱くなることを何という？",
+type: "input",
+answers: ["ワンパターン相殺","ワンパターン","ワンパターンソウサイ"]
+},
+
+{
+question: "相手を攻撃した瞬間に走る赤黒い稲妻を何という？",
+type: "input",
+answers: ["致命エフェクト","チメイエフェクト"]
+},
+
+{
+question: "シールドが壊れてふらふら状態になってしまうことを何という？",
+type: "input",
+answers: ["シールドブレイク"]
+},
+
+{
+question: "ダメージを受けても怯みにくい状態を何という？",
+type: "input",
+answers: ["スーパーアーマー"]
+},
+
+{
+question: "スマッシュボールによく似た形で、壊すと爆破する危険なアイテムの名前は？",
+type: "input",
+answers: ["スマッシュボーム"]
+},
+
+{
+question: "取ると体力を100%回復してくれる、ただし、蓄積ダメージが100%より下だと使うことのできないアイテムの名前は？",
+type: "input",
+answers: ["妖精のビン","ヨウセイノビン"]
+},
+
+{
+question: "拾うと、猛烈なスピードで振り続け、強い一撃で相手を吹っ飛ばせる。相手に吹っ飛ばされた時は、空中でくるくる回り始めた瞬間に、つかみボタンを押せば捨てることのできるアイテムの名前は？",
+type: "input",
+answers: ["ハンマー"]
+},
+
+{
+question: "プリンは空中で何回ジャンプすることができる？",
+choices: [
+"3回",
+"4回",
+"5回",
+"6回"
+],
+answer: 2
+},
+
+{
+question: "ピーチとデイジーの下必殺技(下B)で引っこ抜ける野菜の種類は何種類？",
+choices: [
+"3種類",
+"6種類",
+"8種類",
+"11種類"
+],
+answer: 2
+},
+
+{
+question: "ピーチとデイジーの下必殺技(下B)でごく稀に野菜とどせいさん以外に何を引っこ抜く？",
+type: "input",
+answers: ["ボム兵","ボムヘイ"]
+},
+
+{
+question: "スマブラSPで二番目に重たいファイターは誰？",
+type: "input",
+answers: ["キングクルール"]
+},
+
+{
+question: "ドクターマリオの通常必殺技(NB)のカプセルの色の組み合わせは合計で何種類？",
+choices: [
+"5種類",
+"9種類",
+"15種類",
+"ランダム"
+],
+answer: 1
+},
+
+{
+question: "ミュウツーの前投げは相手を放り投げる時シャドーボールを何連射する？",
+choices: [
+"2連射",
+"3連射",
+"4連射",
+"5連射"
+],
+answer: 3
+},
+
+{
+question: "クロムの最後の切り札覚醒天空は一気に相手に近づき斬りあげるワザ「太陽」から斬りぬける「〇〇」へつなぐワザだが〇〇に入るワザ名は？",
+type: "input",
+answers: ["月光","ゲッコウ"]
+},
+
+{
+question: "ロイの攻撃は剣のどこに近いほど強力になる？",
+type: "input",
+answers: ["根本","ネモト"]
+},
+
+{
+question: "ゼルダが使用する3つのワザの名前はそれぞれの力の女神からとって、ディン、ネール、あと1つは？",
+type: "input",
+answers: ["フロル"]
+},
+
+{
+question: "セフィロスは自身に不利な状況では背中から何が生える？",
+type: "input",
+answers: ["片翼","カタヨク"]
+},
+
+{
+question: "カズヤが100%を超えた際に赤く光る状態を何という？",
+type: "input",
+answers: ["レイジ","レイジジョウタイ","レイジ状態"]
+},
+
+{
+question: "ソラが参戦した時に追加された専用ステージの名前は？",
+type: "input",
+answers: ["ホロウバスティオン"]
+},
+
+{
+question: "ジョーカーの反逆ゲージが貯まるとスマブラSPでは誰が召喚される？",
+type: "input",
+answers: ["アルセーヌ"]
+},
+
+{
+question: "リュウ、ケン、テリー、カズヤは対戦中相手に向かうようになるのを何という？",
+type: "input",
+answers: ["自動振り向き","ジドウフリムキ"]
+},
+
+{
+question: "ミェンミェンのアームの名前は、ホットリング、ドラゴン、あと1つは？",
+type: "input",
+answers: ["メガボルト"]
+},
+
+{
+question: "勇者のスマッシュ攻撃は何分の1の確率で「かいしんのいちげき」になる？",
+choices: [
+"5分の1",
+"8分の1",
+"10分の1",
+"12分の1"
+],
+answer: 1
+},
+
+{
+question: "サドンデスの際、画面内のファイターが同時に撃墜した場合、勝敗はどのように決まる？1.同率の順位からランダムで勝敗が決まる。2.1Pに近い数字から勝利する。3.更に細かくリザルトを反映させて勝敗を分ける。   (与えたダメージや撃墜数など)4.そもそもそんなことは起こらない。",
+choices: [
+"1",
+"2",
+"3",
+"4"
+],
+answer: 1
+},
+
+{
+question: "空中で落下し始める瞬間から、Lスティックを下に入力することで、素早く降下できることを何という？",
+type: "input",
+answers: ["急降下","キュウコウカ"]
+},
+
+{
+question: "ファイターが空中にいるとき、ガードボタンを押すと回避できるのを何回避という？",
+type: "input",
+answers: ["空中回避","クウチュウカイヒ"]
+},
+
+{
+question: "慣性を乗せた状態でジャンプし、空中でベクトルを反転させるテクニックを省略して何という？",
+type: "input",
+answers: ["空ダ","空中ダッシュ","クウダ","クウチュウダッシュ"]
+},
+
+{
+question: "基本的なモーションが元となったファイターと同じ、または類似しているファイターで、マルスに対するルキナ、ピットに対するブラックピットなどが該当し、公式では参戦番号に「’」がついているファイターのことを何という？",
+type: "input",
+answers: ["ダッシュファイター"]
+},
+
+{
+question: "ベクトル変更(ベク変)は公式では何と呼ばれている？",
+type: "input",
+answers: ["フットビズラシ"]
+},
+
+{
+question: "スティックをガチャガチャと動かす入力で、相手のつかみから逃げたり、行動不能状態を早く解除するための入力を何という？",
+type: "input",
+answers: ["レバガチャ"]
+},
+
+{
+question: "オンライン対戦で勝ったり負けたりすると増えたり、減ったりする数字を何という？",
+type: "input",
+answers: ["世界戦闘力","セカイセントウリョク"]
+},
+
+{
+question: "世界戦闘力がある一定の水準まで到達すると強者のみが集うオンライン対戦専用の用語は？",
+type: "input",
+answers: ["VIP","ビップ"]
+},
+
+{
+question: "世界戦闘力が下がりすぎると何VIPと呼ばれるランク帯になってしまう？",
+type: "input",
+answers: ["逆VIP","ギャクVIP","ギャクビップ"]
+},
+
+{
+question: "相手を0%から撃墜まで通す連続コンボは何という？",
+type: "input",
+answers: ["即死コンボ","ソクシコンボ"]
+},
+
+{
+question: "パックンフラワーのファイターカラーは奇数カラーでは植木鉢、偶数カラーは何が生えている？",
+type: "input",
+answers: ["土管","ドカン"]
+},
+
+{
+question: "シモン、リヒターは攻撃ボタンを押し続けるとその場でムチを垂らしたままにでき、スティックをぐるぐると回転させるとムチを振り回す攻撃を何という？",
+type: "input",
+answers: ["ウィップホールド"]
+},
+
+{
+question: "インクリングはスマブラSPでのブキはスプラシューター、スプラローラー、パブロ、バケットスロッシャー、あと1つは？",
+type: "input",
+answers: ["ホットブラスター"]
+},
+
+{
+question: "いろんなあそびに収録されているファイターごとにルートが異なる勝ち抜き戦で6回のバトルとホンキ度がある乱闘は何乱闘という？",
+type: "input",
+answers: ["勝ちあがり乱闘","カチアガリラントウ"]
+},
+
+{
+question: "サンドバッグくんをたくさん殴って吹っ飛ばすのは何コンテスト？",
+type: "input",
+answers: ["ホームランコンテスト"]
+},
+
+{
+question: "組み手には百人組み手、オールスター組み手、あと1つは何がある？",
+type: "input",
+answers: ["情け無用組み手","ナサケムヨウクミテ"]
+},
+
+{
+question: "ロゼッタ&チコのチコの色の種類は何種類？",
+choices: [
+"3種類",
+"4種類",
+"5種類",
+"6種類"
+],
+answer: 3
+},
+
+{
+question: "リドリーの最後の切り札は相手を何人まで巻き込むことができる？",
+choices: [
+"2体",
+"4体",
+"6体",
+"8体"
+],
+answer: 0
+},
+
+{
+question: "大乱闘スマッシュブラザーズSPECIALが発売されたのは2018年12月の何日？",
+type: "input",
+answers: ["7日","7"]
+},
+
+
+];
+
+
+
+/* ===== 出題設定 ===== */
+
+// true → ランダム
+// false → 元の順番（デバッグ用）
+const RANDOM_MODE = true;
+
+// デバッグ情報をコンソールに表示するか
+const DEBUG_MODE = true;
+
+
+function show(id){
+document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+document.getElementById(id).classList.add("active");
+}
+
+function play(id){
+    let a = document.getElementById(id);
+    if(!a) return;   // ← これ追加（超重要）
+    a.currentTime = 0;
+    a.play().catch(()=>{});
+}
+
+
+function startGame(){
+
+    if(nextTimeout){
+        clearTimeout(nextTimeout);
+        nextTimeout = null;
+    }
+show("game");
+
+stock=3; 
+score=0; 
+current=0;
+missFlag=false;
+solvedCount=0;
+
+document.getElementById("stock").textContent=stock;
+document.getElementById("score").textContent=score;
+document.getElementById("quiz").innerHTML="";
+
+
+
+countdown();   // ← カウントダウン復活
+
+// 出題順を作成
+questionOrder = [...Array(questions.length).keys()];
+
+if(RANDOM_MODE){
+shuffle(questionOrder);
+}
+
+if(DEBUG_MODE){
+console.log("出題順:", questionOrder);
+}
+
+}
+
+function countdown(){
+
+    let effect = document.getElementById("effect");
+    let sequence = ["3","2","1","GO!"];
+    let i = 0;
+
+    // 🔥 すでに動いてたら止める
+    if(countdownInterval){
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+    }
+
+    effect.style.opacity = "1";
+
+    countdownInterval = setInterval(()=>{
+
+        effect.classList.remove("flash");
+        void effect.offsetWidth;
+        effect.classList.add("flash");
+
+        effect.textContent = sequence[i];
+
+        i++;
+
+        if(i >= sequence.length){
+
+            clearInterval(countdownInterval);
+            countdownInterval = null;
+
+            setTimeout(()=>{
+                effect.classList.remove("flash");
+                effect.style.opacity="0";
+                loadNext();
+            },1000);
+        }
+
+    },1000);
+}
+
+function loadNext(){
+
+    if(nextTimeout){
+        clearTimeout(nextTimeout);
+        nextTimeout = null;
+    }
+
+answering = false;
+
+if(current >= questionOrder.length){
+    resultScreen();
+    return;
+}
+
+
+let qIndex = questionOrder[current];
+let q = questions[qIndex];
+
+let box = document.createElement("div");
+box.className = "question";
+box.innerHTML = "<h2>" + q.question + "</h2>";
+
+/* ===== 入力問題 ===== */
+if(q.type === "input"){
+
+    let input = document.createElement("input");
+    input.placeholder = "答えを入力";
+
+    let submitBtn = document.createElement("button");
+    submitBtn.textContent = "決定";
+
+    input.addEventListener("keydown", function(e){
+    if(e.key === "Enter"){
+        submitBtn.click();
+    }
+});
+
+    submitBtn.onclick = () => {
+
+    if(answering) return;
+    answering = true;
+
+    submitBtn.disabled = true;
+    input.disabled = true;
+
+    solvedCount++;
+
+    let userAnswer = input.value.trim();
+
+let isCorrect = false;
+
+if(Array.isArray(q.answers)){
+    isCorrect = q.answers.some(ans =>
+        normalizeKana(userAnswer) === normalizeKana(ans)
+    );
+}
+
+
+    updateStats(qIndex, isCorrect);
+
+    let newAccuracy = getAccuracy(qIndex);
+    let label = document.getElementById("accuracyLabel");
+    if(label && newAccuracy !== null){
+        label.textContent = "📊 正答率 : " + newAccuracy + "%";
+    }
+
+    if(isCorrect){
+
+        score++;
+        document.getElementById("score").textContent = score;
+
+        showEffect("CORRECT!");
+        play("seCorrect");
+
+    }else{
+
+        missFlag = true; 
+
+        showEffect("MISS!");
+        play("seMiss");
+
+        let correctText = document.createElement("div");
+        correctText.className = "correctAnswer";
+        correctText.textContent = "正解: " + q.answers.join(" / ");
+
+        box.appendChild(correctText);
+
+        stock--;
+        document.getElementById("stock").textContent = stock;
+    }
+
+    setTimeout(()=>{
+
+    if(stock <= 0){
+        resultScreen();
+        return;
+    }
+
+    current++;
+    loadNext();
+
+},1000);
+
+
+};
+
+
+    box.appendChild(input);
+    box.appendChild(submitBtn);
+}
+
+/* ===== 選択問題 ===== */
+else{
+
+    q.choices.forEach((choice,i)=>{
+
+        let btn = document.createElement("button");
+        btn.textContent = choice;
+
+        btn.onclick = () => {
+
+            if(answering) return;
+            answering = true;
+
+            let buttons = box.querySelectorAll("button");
+            buttons.forEach(b => b.disabled = true);
+
+            solvedCount++;
+
+            let isCorrect = (i === q.answer);
+
+            updateStats(qIndex, isCorrect);
+
+            // 正答率を即更新
+let newAccuracy = getAccuracy(qIndex);
+let label = document.getElementById("accuracyLabel");
+if(label && newAccuracy !== null){
+    label.textContent = "📊 正答率 : " + newAccuracy + "%";
+}
+
+
+            if(isCorrect){
+
+                btn.classList.add("correct");
+
+                score++;
+                document.getElementById("score").textContent = score;
+
+                showEffect("CORRECT!");
+                play("seCorrect");
+
+            }else{
+
+                btn.classList.add("wrong");
+
+                showEffect("MISS!");
+                play("seMiss");
+
+                let correctBtn = buttons[q.answer];
+
+                missFlag = true;
+                if(correctBtn) correctBtn.classList.add("correct");
+
+                stock--;
+                document.getElementById("stock").textContent = stock;
+
+                if(stock <= 0){
+                    setTimeout(resultScreen,1000);
+                    return;
+                }
+            }
+
+            setTimeout(()=>{
+
+    if(stock <= 0){
+        resultScreen();
+        return;
+    }
+
+    current++;
+    loadNext();
+
+},1000);
+        };
+
+        box.appendChild(btn);
+    });
+}
+
+/* ===== 表示 ===== */
+let quizArea = document.getElementById("quiz");
+
+// ===== 正答率表示 =====
+let accuracy = getAccuracy(qIndex);
+
+let accLabel = document.createElement("div");
+accLabel.id = "accuracyLabel";
+accLabel.style.marginTop = "10px";
+accLabel.style.fontSize = "14px";
+accLabel.style.color = "gold";
+
+if(accuracy === null){
+    accLabel.textContent = "📊 正答率 : データなし";
+}else{
+    accLabel.textContent = "📊 正答率 : " + accuracy + "%";
+}
+
+box.appendChild(accLabel);
+
+quizArea.innerHTML = "";
+quizArea.appendChild(box);
+
+box.scrollIntoView({
+    behavior:"smooth",
+    block:"start"
+});
+}
+
+function showEffect(text){
+    let e = document.getElementById("effect");
+    e.textContent = text;
+
+    if(text === "CORRECT!"){
+        e.style.color = "yellow";
+        e.style.textShadow = "0 0 20px orange, 0 0 40px red";
+    }
+    else if(text === "MISS!"){
+        e.style.color = "cyan";
+        e.style.textShadow = "0 0 20px blue, 0 0 40px purple";
+    }
+    else{
+        e.style.color = "white";
+        e.style.textShadow = "0 0 20px white";
+    }
+
+    e.className = "flash";
+
+    setTimeout(()=>{
+        e.className = "";
+        e.textContent = "";   // ← ★これ追加！！
+    },1000);
+}
+
+function resultScreen(){
+
+    if(nextTimeout){
+        clearTimeout(nextTimeout);
+        nextTimeout = null;
+    }
+
+show("result");
+
+let isPerfect = (!missFlag && solvedCount===questions.length && stock>0);
+
+let html="";
+
+if(stock<=0){
+html="<h1 style='color:red;'>GAME OVER</h1>";
+}
+else if(isPerfect){
+html="<h1 style='color:gold;'>CONGRATULATIONS!</h1><h2>全問終了！</h2>";
+}
+else{
+html="<h1>RESULT</h1>";
+}
+
+html+="<h2>撃墜数: "+score+" / "+solvedCount+"</h2>";
+
+html+=`
+<input id="playerName" placeholder="名前を入力" style="padding:8px;margin:10px;">
+<br>
+<button onclick="registerScore(${isPerfect})">ランキング登録</button>
+<br><br>
+<button onclick="location.reload()">タイトルへ戻る</button>
+`;
+
+document.getElementById("result").innerHTML=html;
+}
+
+/* ===== ランキング保存 ===== */
+
+function saveRanking(name, score, isPerfect){
+
+let rankings = JSON.parse(localStorage.getItem("smashRanking")) || [];
+
+rankings.push({
+    name: name,
+    score: score,
+    perfect: isPerfect
+});
+
+rankings.sort((a,b)=>b.score - a.score);
+rankings = rankings.slice(0,10);
+
+localStorage.setItem("smashRanking", JSON.stringify(rankings));
+}
+
+function getRanking(){
+try{
+    let raw = localStorage.getItem("smashRanking");
+    return raw ? JSON.parse(raw) : [];
+}catch(e){
+    console.warn("ランキング破損のため初期化");
+    localStorage.removeItem("smashRanking");
+    return [];
+}
+}
+
+
+async function registerScore(isPerfect){
+
+
+let name=document.getElementById("playerName").value.trim();
+
+if(name===""){
+alert("名前を入力してください");
+return;
+}
+
+let rankings=getRanking();
+
+// 🔥 同名チェック
+if(rankings.some(r => r.name === name)){
+alert("その名前はすでに登録されています！");
+return;
+}
+
+await saveOnlineRanking(name, score, isPerfect);
+
+showRanking();
+}
+
+
+async function showRanking(){
+
+show("rankingScreen");
+
+let rankings = await getOnlineRanking();
+
+let html="<h1>🏆 RANKING</h1>";
+
+if(rankings.length===0){
+html+="<p>まだ記録がありません</p>";
+}else{
+rankings.forEach((r,i)=>{
+html+=`<div style="margin:10px;">
+${i+1}位 : ${r.name} - ${r.score}撃墜 ${r.perfect?"👑":""}
+</div>`;
+});
+}
+
+html+="<br><button onclick='location.reload()'>タイトルへ戻る</button>";
+
+document.getElementById("rankingScreen").innerHTML=html;
+}
+
+
+function shuffle(array){
+for(let i=array.length-1;i>0;i--){
+let j=Math.floor(Math.random()*(i+1));
+[array[i],array[j]]=[array[j],array[i]];
+}
+}
+
+/* ===== 正答率データ ===== */
+
+function getStats(){
+try{
+    let raw = localStorage.getItem("smashStats");
+    return raw ? JSON.parse(raw) : {};
+}catch(e){
+    console.warn("smashStats破損のため初期化");
+    localStorage.removeItem("smashStats");
+    return {};
+}
+}
+
+
+function saveStats(stats){
+localStorage.setItem("smashStats", JSON.stringify(stats));
+}
+
+function updateStats(questionIndex, isCorrect){
+
+let stats = getStats();
+
+if(!stats[questionIndex]){
+    stats[questionIndex] = { correct:0, total:0 };
+}
+
+stats[questionIndex].total++;
+
+if(isCorrect){
+    stats[questionIndex].correct++;
+}
+
+saveStats(stats);
+}
+
+function getAccuracy(questionIndex){
+
+let stats = getStats();
+
+if(!stats[questionIndex]) return null;
+
+let data = stats[questionIndex];
+
+if(!data.total || data.total === 0) return 0;
+
+return Math.round((data.correct / data.total) * 100);
+}
+
+
+function resetStats(){
+localStorage.removeItem("smashStats");
+alert("正答率データをリセットしました！");
+}
+
+// 🔥 秘密の合言葉
+const SECRET_DEBUG = "スマブラスマスマ";
+const SECRET_RANKING_RESET = "スマブラスマスマランキング";
+const SECRET_STATS = "スマブラ大好き";
+
+document.addEventListener("DOMContentLoaded", function(){
+
+// ===== 👑 本命（全正答率表示） =====
+let rankingInput = document.getElementById("rankingSecretInput");
+
+rankingInput.addEventListener("keydown", function(e){
+
+if(e.key !== "Enter") return;
+
+let value = rankingInput.value.trim();
+rankingInput.value = "";
+
+if(value === SECRET_STATS){
+showAllStats();
+setTimeout(()=>{
+    showEffect("LOVE SMASH!");
+},200);
+}
+
+
+});
+
+
+// ===== 🛠 デバッグ用（リセットボタン出現） =====
+let debugInput = document.getElementById("debugSecretInput");
+
+debugInput.addEventListener("keydown", function(e){
+
+if(e.key !== "Enter") return;
+
+let value = debugInput.value.trim();
+debugInput.value = "";
+
+
+// ===== 🏆 ランキングリセット（優先判定） =====
+if(value === SECRET_RANKING_RESET){
+
+if(!confirm("⚠ ランキングを本当に削除しますか？")){
+return; // キャンセルなら何もしない
+}
+
+localStorage.removeItem("smashRanking");
+
+showEffect("RANKING RESET");
+alert("ランキングをリセットしました");
+
+return;
+}
+
+
+
+
+// ===== 📊 正答率リセットボタン出現 =====
+// ===== 📊 正答率リセットボタン出現 =====
+if(value === SECRET_DEBUG){
+
+if(!confirm("本当によろしいですか？")){
+return; // キャンセルなら終了
+}
+
+if(!document.getElementById("hiddenResetBtn")){
+
+let btn = document.createElement("button");
+btn.id = "hiddenResetBtn";
+btn.textContent = "正答率リセット";
+btn.onclick = resetStats;
+
+btn.style.position = "fixed";
+btn.style.bottom = "45px";
+btn.style.right = "10px";
+btn.style.width = "140px";
+btn.style.fontSize = "12px";
+btn.style.background = "purple";
+btn.style.color = "white";
+btn.style.borderRadius = "6px";
+
+document.body.appendChild(btn);
+
+showEffect("DEBUG MODE");
+}
+
+}
+
+
+});
+
+
+
+
+function showAllStats(){
+
+let stats = getStats();
+
+let html = "<h1>📊 全問題 正答率</h1>";
+
+questions.forEach((q,index)=>{
+
+let accuracy = getAccuracy(index);
+
+if(accuracy === null){
+accuracy = "データなし";
+}else{
+accuracy += "%";
+}
+
+html += `
+<div style="margin:15px;">
+${index+1}. ${q.question}
+<br>
+<span style="font-size:14px;color:gold;">
+正答率: ${accuracy}
+</span>
+</div>
+`;
+
+});
+
+html += "<br><button onclick='location.reload()'>戻る</button>";
+
+let screen = document.getElementById("rankingScreen");
+screen.innerHTML = html;
+
+/* 🔥 ここが重要 */
+show("rankingScreen");
+}
+
+});
+
+function normalizeKana(str){
+    return str
+        .trim()
+        .replace(/[Ａ-Ｚａ-ｚ０-９]/g, s =>
+            String.fromCharCode(s.charCodeAt(0) - 0xFEE0)
+        )
+        .replace(/[\u30a1-\u30f6]/g, m =>
+            String.fromCharCode(m.charCodeAt(0) - 0x60)
+        );
+}
+
+
+
+</script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCHsBmhNMeYfKd3LPoxPBsmY647YbgA0Lk",
+  authDomain: "smash-quiz-ranking.firebaseapp.com",
+  projectId: "smash-quiz-ranking",
+  storageBucket: "smash-quiz-ranking.firebasestorage.app",
+  messagingSenderId: "146510346077",
+  appId: "1:146510346077:web:2718c01861993bc93f9ab4"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+window.saveOnlineRanking = async function(name, score, perfect){
+  await addDoc(collection(db, "ranking"), {
+    name: name,
+    score: score,
+    perfect: perfect,
+    created: Date.now()
+  });
+};
+
+window.getOnlineRanking = async function(){
+  const q = query(collection(db, "ranking"), orderBy("score","desc"), limit(10));
+  const snapshot = await getDocs(q);
+  return snapshot.docs.map(doc => doc.data());
+};
+</script>
+
+
+</body>
+</html>
